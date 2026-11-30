@@ -14,11 +14,11 @@ Three concepts explain how navigation works:
 | Chapter | One PGN game, with its own starting position, moves, variations, and annotations. |
 | Selected position | The starting position or move currently selected within a chapter. The board and engine analysis follow this selection. |
 
-Stockfish provides advice. Users enter moves for both sides; the GUI does not automatically play Stockfish's suggested reply.
+Stockfish provides the analysis, while the user enter moves for both sides; the GUI does not automatically play Stockfish's suggested reply.
 
 ## 2. Main window layout
 
-The first screenshot shows the main window, titled **Chess Analysis — Stockfish**. The large board occupies the left side, with game navigation and analysis on the right. File controls and chapter navigation sit above them; general board controls and status messages sit below.
+The first image shows the main window, titled **Chess Analysis — Stockfish**. The large board occupies the left side, with game navigation and analysis on the right. File controls and chapter navigation sit above them; general board controls and status messages sit below.
 
 ![image](Screenshot_1.png)
 
