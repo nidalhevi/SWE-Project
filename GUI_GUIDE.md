@@ -1,6 +1,6 @@
 # Chess Analysis App — GUI Guide
 
-This document explains the interface, its behaviour, and the features implemented in the supplied `ChessProject-main-test(1).zip`. It was checked against the project source and the two supplied screenshots on 27 November 2026.
+This document explains the interface, its behaviour, and the features implemented in the supplied `ChessProject-main-test(1).zip`.
 
 ## 1. Purpose and main concepts
 
