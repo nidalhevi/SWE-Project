@@ -1,7 +1,5 @@
 # Chess Analysis App — GUI Guide
 
-This document explains the interface, its behaviour, and the features implemented in the supplied `ChessProject-main-test(1).zip`.
-
 ## 1. Purpose and main concepts
 
 The application is a desktop chess analysis workspace. You can enter legal moves, explore alternative continuations, review PGN games, switch between PGN chapters, load positions, and request Stockfish analysis. It also provides workflows for importing a position from one image and reconstructing a game from photographs taken after successive moves.
