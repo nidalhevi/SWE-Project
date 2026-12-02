@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy, QSpinBox,
     QVBoxLayout, QWidget,
 )
-from board_widget import BoardWidget, PIECE_SYMBOLS
+from board_widget import BoardWidget
+from piece_palette import PiecePalette
 from image_import import ImageDraft, ImageImportError, PositionMetadata, UNKNOWN
 from image_recognition_client import RecognitionClient
 
@@ -96,13 +97,7 @@ class ImageImportDialog(QDialog):
         self.square_label = QLabel('Choose a piece below, then click squares to place it.')
         self.square_label.setWordWrap(True)
         right.addWidget(self.square_label)
-        self.palette = QComboBox()
-        self.palette.addItem('Empty — erase a piece', None)
-        names = {'P': 'Pawn', 'N': 'Knight', 'B': 'Bishop', 'R': 'Rook', 'Q': 'Queen', 'K': 'King'}
-        for code in 'PNBRQKpnbrqk':
-            color = 'White' if code.isupper() else 'Black'
-            self.palette.addItem(f'{PIECE_SYMBOLS[code]}  {color} {names[code.upper()]}', code)
-        self.palette.addItem('Unknown — needs review', UNKNOWN)
+        self.palette = PiecePalette(self.editor)
         right.addWidget(self.palette)
         draft_buttons = QHBoxLayout()
         self.empty_button = QPushButton('Mark unknown squares empty')
@@ -226,7 +221,7 @@ class ImageImportDialog(QDialog):
         self._selected = square
         piece = self.palette.currentData()
         self.draft.set_square(square, piece)
-        self.square_label.setText(f'{square}: ' + ('empty' if piece is None else piece))
+        self.square_label.setText(f'{square}: ' + self.palette.currentText())
         self._changed()
 
     def _empty_unknown(self):

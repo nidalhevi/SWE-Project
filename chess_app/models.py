@@ -231,8 +231,12 @@ class AnalysisResult:
     score_cp: int | None = None
     mate_in: int | None = None
     principal_variation: tuple[Move, ...] = ()
+    multipv: int = 1  # Rank of this candidate line (1 is the best line).
 
     def __post_init__(self) -> None:
+        if type(self.multipv) is not int or not 1 <= self.multipv <= 5:
+            raise ValueError('MultiPV rank must be an integer from 1 to 5')
+
         if self.request_id < 0:
             raise ValueError("Request ID cannot be negative.")
 

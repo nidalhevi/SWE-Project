@@ -7,14 +7,17 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 class AnalysisController(QObject):
     result_changed = Signal(object)  # AnalysisResult, or None to clear stale UI
+    lines_changed = Signal(object)   # Ranked tuple of current-request AnalysisResults.
     message_changed = Signal(str)
 
-    def __init__(self, chess_controller, engine, parent=None, *, movetime_ms=1000):
+    def __init__(self, chess_controller, engine, parent=None, *, movetime_ms=1000, multipv=1):
         super().__init__(parent)
         self.chess = chess_controller
         self.engine = engine
         self.enabled = True
         self.movetime_ms = movetime_ms
+        self.multipv = multipv
+        self._lines = {}
         self._ready = False
         self._failed = False
         self._disposed = False
@@ -44,6 +47,12 @@ class AnalysisController(QObject):
         self.movetime_ms = milliseconds
         self._on_position_state()
 
+    def set_multipv(self, count):
+        if type(count) is not int or not 1 <= count <= 5:
+            raise ValueError('Analysis lines must be an integer from 1 to 5')
+        self.multipv = count
+        self._on_position_state()
+
     def _on_position_state(self):
         if self._disposed:
             return
@@ -52,7 +61,9 @@ class AnalysisController(QObject):
         self._context = None
         self._has_result = False
         self.engine.cancel()
+        self._lines.clear()
         self.result_changed.emit(None)
+        self.lines_changed.emit(())
         if self._failed:
             return
         if not self.enabled:
@@ -82,7 +93,7 @@ class AnalysisController(QObject):
         try:
             self._expected_id = self.engine.analyse(
                 node.position, tree.root.position, moves,
-                movetime_ms=self.movetime_ms, game_key=self._game_key,
+                movetime_ms=self.movetime_ms, game_key=self._game_key, multipv=self.multipv,
             )
         except (RuntimeError, ValueError) as error:
             self._on_error(str(error))
@@ -106,8 +117,16 @@ class AnalysisController(QObject):
             if result.best_move.uci not in legal:
                 self.message_changed.emit('Engine suggestion does not match the selected position')
                 return
+        if not 1 <= result.multipv <= self.multipv:
+            return
+        previous = self._lines.get(result.multipv)
+        if previous is not None and result.depth < previous.depth:
+            return
+        self._lines[result.multipv] = result
         self._has_result = True
-        self.result_changed.emit(result)
+        if result.multipv == 1:
+            self.result_changed.emit(result)
+        self.lines_changed.emit(tuple(self._lines[rank] for rank in sorted(self._lines)))
 
     def _on_finished(self, request_id):
         if request_id == self._expected_id and self._context_is_current():
@@ -121,7 +140,9 @@ class AnalysisController(QObject):
         self._debounce.stop()
         self._expected_id = None
         self._context = None
+        self._lines.clear()
         self.result_changed.emit(None)
+        self.lines_changed.emit(())
         self.message_changed.emit('Analysis unavailable: ' + message)
 
     def dispose(self):

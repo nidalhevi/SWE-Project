@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from chessvision.board import draw_grid, find_corners  # noqa: E402
 from chessvision.classifier import SquareClassifier  # noqa: E402
 from chessvision.correction import make_prompt  # noqa: E402
-from chessvision.engine import DEFAULT_BINARY, START_FEN, EngineClient  # noqa: E402
+from chessvision.engine import DEFAULT_BINARY, START_FEN, EngineClient, engine_command  # noqa: E402
 from chessvision.export import game_record, write_game_record  # noqa: E402
 from chessvision.photos import decode_photos  # noqa: E402
 
@@ -71,8 +71,15 @@ def save_grid(image, path: str, check_dir: str, show: bool) -> None:
 
 def validate(pgn_path: str) -> bool:
     """The written PGN must replay in our engine and, if installed, in python-chess."""
-    ok = subprocess.run([DEFAULT_BINARY, "pgn", pgn_path], capture_output=True).returncode == 0
+    # The temporary PGN is a Windows file when the GUI uses Windows Python.
+    # Translate its path too when the C referee runs through WSL.
+    command = engine_command(DEFAULT_BINARY, ('pgn', pgn_path), file_arguments=(1,))
+    checked = subprocess.run(command, capture_output=True, text=True)
+    ok = checked.returncode == 0
     print("engine replays the PGN: %s" % ("yes" if ok else "NO"), file=sys.stderr)
+    if not ok:
+        print((checked.stderr or checked.stdout or 'C referee rejected the photo PGN').strip(), file=sys.stderr)
+        return False
     try:
         import chess.pgn
     except ImportError:

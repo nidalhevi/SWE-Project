@@ -37,6 +37,7 @@ class SearchRequest:
     moves: tuple[Move, ...]
     movetime_ms: int
     game_key: int
+    multipv: int = 1
 
     @property
     def command(self):
@@ -50,9 +51,9 @@ class SearchRequest:
 
 
 def parse_info(line, request):
-    """Parse primary exact-score updates; normalize cp/mate to White's view.
+    """Parse requested ranked exact-score updates; normalize to White's view.
 
-    Bound scores and secondary MultiPV lines are not exact main-line scores.
+    Ignore bound scores and ranks outside the requested MultiPV count.
     Ignore search telemetry and malformed info rather than presenting it as eval.
     """
     words = line.split()
@@ -61,7 +62,8 @@ def parse_info(line, request):
     if 'lowerbound' in words or 'upperbound' in words:
         return None
     try:
-        if 'multipv' in words and int(words[words.index('multipv') + 1]) != 1:
+        rank = int(words[words.index('multipv') + 1]) if 'multipv' in words else 1
+        if not 1 <= rank <= request.multipv:
             return None
         depth = int(words[words.index('depth') + 1])
         score_at = words.index('score')
@@ -77,7 +79,7 @@ def parse_info(line, request):
     return AnalysisResult(
         request_id=request.request_id, position=request.position, depth=depth,
         score_cp=value if kind == 'cp' else None,
-        mate_in=value if kind == 'mate' else None, principal_variation=pv,
+        mate_in=value if kind == 'mate' else None, principal_variation=pv, multipv=rank,
     )
 
 
@@ -114,6 +116,7 @@ class UciSession:
         self._active = None
         self._last_result = None
         self._game_key = None
+        self._multipv = 1
 
     def _state(self, value, timeout=0):
         self.state = value
@@ -125,14 +128,16 @@ class UciSession:
         self._state('uci', 10000)
         self.send('uci')
 
-    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0):
+    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0, multipv=1):
         if self.state in ('new', 'failed', 'closing'):
             raise RuntimeError('Engine has not started or is unavailable')
         if not 1 <= movetime_ms <= 60000:
             raise ValueError('Analysis time must be 1..60000 ms')
+        if type(multipv) is not int or not 1 <= multipv <= 5:
+            raise ValueError('Analysis lines must be an integer from 1 to 5')
         self._counter += 1
         request = SearchRequest(self._counter, position, starting_position,
-                                tuple(moves), movetime_ms, game_key)
+                                tuple(moves), movetime_ms, game_key, multipv)
         request.command  # Validate before disturbing the current search.
         self.latest_id = request.request_id
         self._pending = request
@@ -153,10 +158,14 @@ class UciSession:
         if self.state != 'idle' or self._pending is None:
             return
         request = self._pending
-        if request.game_key != self._game_key:
-            self._game_key = request.game_key
+        if request.game_key != self._game_key or request.multipv != self._multipv:
             self._state('newgame_ready', 10000)
-            self.send('ucinewgame')
+            if request.game_key != self._game_key:
+                self._game_key = request.game_key
+                self.send('ucinewgame')
+            if request.multipv != self._multipv:
+                self._multipv = request.multipv
+                self.send(f'setoption name MultiPV value {request.multipv}')
             self.send('isready')
             return
         self._pending = None
@@ -187,7 +196,8 @@ class UciSession:
         elif words[0] == 'info' and self.state == 'search' and self._active is not None:
             result = parse_info(line, self._active)
             if result is not None and result.request_id == self.latest_id:
-                self._last_result = result
+                if result.multipv == 1:
+                    self._last_result = result
                 self.on_result(result)
         elif words[0] == 'bestmove' and self.state in ('search', 'stopping'):
             if len(words) < 2:

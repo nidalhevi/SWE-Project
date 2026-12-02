@@ -24,7 +24,7 @@ class NodeAnnotations:
 
 
 class GameTree:
-    """The first child is the original/main continuation, never overwritten.
+    """The first child is the main continuation; promotion explicitly reorders it.
 
     Preferred children remember the last visited variation for Next/Last.
     This choice does not reorder the children or replace the main line.
@@ -33,6 +33,7 @@ class GameTree:
     def __init__(self, starting_position: PositionSnapshot, headers=None):
         self._nodes = {0: GameNode(0, starting_position)}
         self._current_id = 0
+        self._next_node_id = 1  # IDs must never be reused after deletion.
         self._preferred = {}
         self.headers = dict(headers or {})
         self._annotations = {}
@@ -87,11 +88,66 @@ class GameTree:
             if existing.position.fen != position.fen:
                 raise ValueError('Existing move has a different resulting FEN')
             return existing
-        node_id = len(self._nodes)
+        node_id = self._next_node_id
+        self._next_node_id += 1
         child = GameNode(node_id, position, parent_id, move)
         self._nodes[node_id] = child
         self._nodes[parent_id] = replace(parent, children=parent.children + (node_id,))
         return child
+
+    def subtree_ids(self, node_id: int) -> frozenset[int]:
+        """All occurrences below this move, including every side variation."""
+        stack = [self.node(node_id).node_id]
+        found = set()
+        while stack:
+            ident = stack.pop()
+            found.add(ident)
+            stack.extend(self.node(ident).children)
+        return frozenset(found)
+
+    def is_mainline(self, node_id: int) -> bool:
+        return all(self.node(node.parent_id).children[0] == node.node_id
+                   for node in self.path_to(node_id))
+
+    def delete_subtree(self, node_id: int) -> frozenset[int]:
+        """Delete a move and descendants. Other branches and annotations survive."""
+        node = self.node(node_id)
+        if node.parent_id is None:
+            raise ValueError('The starting position cannot be deleted')
+        changes_mainline = self.is_mainline(node_id)
+        removed = self.subtree_ids(node_id)
+        parent = self.node(node.parent_id)
+        self._nodes[parent.node_id] = replace(parent, children=tuple(
+            child for child in parent.children if child not in removed))
+        self._preferred = {key: value for key, value in self._preferred.items()
+                           if key not in removed and value not in removed}
+        for ident in removed:
+            del self._nodes[ident]
+            self._annotations.pop(ident, None)
+        if self._current_id in removed:
+            self.select(parent.node_id)
+        if changes_mainline:
+            self.headers['Result'] = '*'
+        return removed
+
+    def promote_to_mainline(self, node_id: int) -> bool:
+        """Promote the selected route, including any nested variation ancestors.
+
+        Reorder siblings without deleting the former main line or changing
+        the displayed position. Next/Last remember the promoted route.
+        """
+        path = self.path_to(node_id)
+        changed = False
+        for node in path:
+            parent = self.node(node.parent_id)
+            if parent.children[0] != node.node_id:
+                siblings = (node.node_id,) + tuple(c for c in parent.children if c != node.node_id)
+                self._nodes[parent.node_id] = replace(parent, children=siblings)
+                changed = True
+            self._preferred[parent.node_id] = node.node_id
+        if changed:
+            self.headers['Result'] = '*'
+        return changed
 
     def next_id(self, node_id: int | None = None) -> int | None:
         node = self.current if node_id is None else self.node(node_id)
@@ -106,7 +162,7 @@ class GameTree:
         return node_id
 
     def mainline(self) -> tuple[GameNode, ...]:
-        """The original first-child line, independent of navigation choices."""
+        """The first-child line, independent of navigation choices."""
         nodes = []
         node = self.root
         while node.children:

@@ -14,6 +14,7 @@ class RecordedSearch:
     root: object
     moves: tuple
     game_key: int
+    multipv: int = 1
 
 
 class ControlledEngine(QObject):
@@ -36,9 +37,9 @@ class ControlledEngine(QObject):
     def start(self, program, arguments=None):
         QTimer.singleShot(0, self.ready.emit)
 
-    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0):
+    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0, multipv=1):
         ident = len(self.requests) + 1
-        self.requests.append(RecordedSearch(ident, position, starting_position, tuple(moves), game_key))
+        self.requests.append(RecordedSearch(ident, position, starting_position, tuple(moves), game_key, multipv))
         return ident
 
     def cancel(self):

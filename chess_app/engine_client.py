@@ -45,9 +45,9 @@ class EngineClient(QObject):
         self._deadline.start(10000)
         self._process.start()
 
-    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0):
+    def analyse(self, position, starting_position, moves=(), *, movetime_ms=1000, game_key=0, multipv=1):
         return self.session.analyse(position, starting_position, moves,
-                                    movetime_ms=movetime_ms, game_key=game_key)
+                                    movetime_ms=movetime_ms, game_key=game_key, multipv=multipv)
 
     def cancel(self):
         self.session.cancel()
